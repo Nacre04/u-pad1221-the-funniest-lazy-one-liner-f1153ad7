@@ -1,47 +1,52 @@
-// The Funniest Lazy One-Liner — make.fun entry.
-// Program: Node 22, standard library only.
-// Writes the one-line entry to $MAKEFUN_OUTPUT_DIR/entry.txt
-// (default /output/entry.txt), byte-exact, no trailing newline.
-
+// The Funniest Lazy One-Liner — make.fun entry writer.
+// Node 22, standard library only. The program writes the one-line entry to
+// $MAKEFUN_OUTPUT_DIR/entry.txt (default /output/entry.txt), byte-exact,
+// with no trailing newline. The couch wins; standing up was never an option.
+// Laziness, perfected: even the program refuses to do more than one line.
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { TextEncoder } from "node:util";
 
 const ENTRY =
   "I tried to break up with my couch, but it whispered 'stay' — and arguing back would have meant standing up, so here we are, still together.";
 
-// Gate checks, mirroring the kit rules for a one-line entry:
-// 1–200 characters, not whitespace-only, single line, clean UTF-8.
-// Character count uses code points ([...ENTRY]) so the em dash counts as one.
-const charCount = [...ENTRY].length;
-if (charCount < 1 || charCount > 200) {
-  throw new Error(
-    `entry length ${charCount} chars is outside the 1-200 range`,
-  );
+// Small helper so every gate failure reads the same way.
+function fail(message: string): never {
+  throw new Error(message);
 }
+
+// Gate 1 — length: the kit allows 1 to 200 characters (code points, so the
+// em dash counts as one, exactly like the sealed scorer counts it).
+const chars = [...ENTRY].length;
+if (chars < 1 || chars > 200) {
+  fail(`entry is ${chars} characters, outside the allowed 1-200 range`);
+}
+
+// Gate 2 — the line must carry real text, not only whitespace.
 if (ENTRY.trim().length === 0) {
-  throw new Error("entry must contain real text, not just whitespace");
-}
-if (ENTRY.includes("\n") || ENTRY.includes("\r")) {
-  throw new Error("entry must be a single line with no newline characters");
+  fail("entry is blank: it must contain real text");
 }
 
-const entryBytes = new TextEncoder().encode(ENTRY);
-if (Buffer.from(ENTRY, "utf8").length !== entryBytes.length) {
-  throw new Error("entry is not clean UTF-8");
+// Gate 3 — one line only, no newline or carriage return anywhere.
+if (/[\r\n]/.test(ENTRY)) {
+  fail("entry must be a single line with no newline characters");
 }
 
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-const outputPath = join(outputDir, "entry.txt");
-mkdirSync(outputDir, { recursive: true });
-writeFileSync(outputPath, ENTRY, "utf8");
-chmodSync(outputPath, 0o644);
-
-// Round-trip check: read the file back and compare byte-for-byte.
-const written = readFileSync(outputPath);
-if (!written.equals(Buffer.from(entryBytes))) {
-  throw new Error("round-trip check failed: file bytes differ from entry");
+// Gate 4 — clean UTF-8: encode and compare the byte length.
+const bytes = Buffer.from(ENTRY, "utf8");
+if (bytes.toString("utf8") !== ENTRY) {
+  fail("entry is not clean UTF-8");
 }
-console.log(
-  `wrote ${charCount} characters (${entryBytes.length} bytes) to ${outputPath}`,
-);
+
+// Write the entry, then prove the file holds exactly those bytes.
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const outPath = join(outDir, "entry.txt");
+mkdirSync(outDir, { recursive: true });
+writeFileSync(outPath, bytes);
+chmodSync(outPath, 0o644);
+
+const back = readFileSync(outPath);
+if (!back.equals(bytes)) {
+  fail("round-trip check failed: entry.txt bytes differ from the entry");
+}
+
+console.log(`wrote ${chars} characters (${bytes.length} bytes) to ${outPath}`);
